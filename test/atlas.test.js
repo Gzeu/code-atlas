@@ -180,6 +180,7 @@ test("CLI strict mode enforces layer rules and baseline regressions", () => {
   cleanup(dir);
 
   const clean = fs.mkdtempSync(path.join(os.tmpdir(), "code-atlas-clean-"));
+  fs.mkdirSync(path.join(clean, "src"), { recursive: true });
   fs.writeFileSync(path.join(clean, "src/index.js"), 'import { lib } from "./lib.js";\nexport const main = lib;\n');
   fs.writeFileSync(path.join(clean, "src/lib.js"), "export const lib = 1;\n");
   const json = execFileSync(process.execPath, [CLI, clean, "--format", "json"], { encoding: "utf8" });
