@@ -98,21 +98,35 @@
     setData(report) {
       const rand = rng(1337 + report.nodeCount * 31);
       const cx = 560, cy = 320;
+      const layerOrder = report.layers || [];
+      const layered = layerOrder.length >= 2 && report.nodes.some((n) => n.layer);
+      const columnOf = (n) => {
+        const i = n.layer ? layerOrder.indexOf(n.layer) : -1;
+        return i >= 0 ? 200 + i * 340 : cx;
+      };
+      const columns = new Map();
       this.nodeMap = new Map();
       this.nodes = (report.nodes || []).map((n, i) => {
         const angle = (i / Math.max(1, report.nodeCount)) * Math.PI * 2 + rand() * 0.4;
         const radius = 90 + Math.sqrt(i + 1) * 44;
         const label = n.path.split("/").pop();
         const w = Math.max(96, Math.min(210, label.length * 7 + 26));
+        const tx = layered ? columnOf(n) : cx + Math.cos(angle) * radius;
+        const colKey = layered ? String(tx) : "free";
+        if (!columns.has(colKey)) columns.set(colKey, []);
+        const idx = columns.get(colKey).length;
+        columns.get(colKey).push(1);
         const node = {
           path: n.path, label, layer: n.layer, inCycle: n.inCycle,
           fanIn: n.fanIn, fanOut: n.fanOut, rank: n.rank,
-          x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius,
+          x: tx, y: layered ? 90 + idx * 74 : cy + Math.sin(angle) * radius,
+          targetX: tx,
           vx: 0, vy: 0, w, h: 34,
         };
         this.nodeMap.set(n.path, node);
         return node;
       });
+      this.layered = layered;
       this.edges = (report.edges || []).filter((e) => this.nodeMap.has(e.from) && this.nodeMap.has(e.to));
       this.selected = null;
       this.impacted = new Set();
@@ -126,13 +140,14 @@
     _relax(steps) {
       const n = this.nodes.length;
       if (!n) return;
+      const layered = this.layered;
       for (let k = 0; k < steps; k++) {
         for (const a of this.nodes) {
           for (const b of this.nodes) {
             if (a === b) continue;
             const dx = a.x - b.x, dy = a.y - b.y;
             const d2 = Math.max(400, dx * dx + dy * dy);
-            const force = 26000 / d2;
+            const force = (layered && Math.abs(a.targetX - b.targetX) < 1 ? 60000 : 26000) / d2;
             a.vx += dx * force * 0.001; a.vy += dy * force * 0.001;
           }
         }
@@ -140,12 +155,17 @@
           const a = this.nodeMap.get(e.from), b = this.nodeMap.get(e.to);
           const dx = b.x - a.x, dy = b.y - a.y;
           const d = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-          const force = (d - 185) * 0.012;
+          const force = (d - (layered ? 260 : 200)) * 0.01;
           a.vx += (dx / d) * force; a.vy += (dy / d) * force;
           b.vx -= (dx / d) * force; b.vy -= (dy / d) * force;
         }
         for (const a of this.nodes) {
-          a.vx += (560 - a.x) * 0.002; a.vy += (320 - a.y) * 0.002;
+          if (layered) {
+            a.vx += (a.targetX - a.x) * 0.09;
+            a.vy += (320 - a.y) * 0.004;
+          } else {
+            a.vx += (560 - a.x) * 0.0016; a.vy += (320 - a.y) * 0.0016;
+          }
           a.x += Math.max(-14, Math.min(14, a.vx)); a.y += Math.max(-14, Math.min(14, a.vy));
           a.vx *= 0.72; a.vy *= 0.72;
         }
@@ -155,11 +175,11 @@
     fit() {
       if (!this.nodes.length) return;
       const xs = this.nodes.map((n) => n.x), ys = this.nodes.map((n) => n.y);
-      const minX = Math.min(...xs) - 130, maxX = Math.max(...xs) + 130;
-      const minY = Math.min(...ys) - 70, maxY = Math.max(...ys) + 70;
+      const minX = Math.min(...xs) - 100, maxX = Math.max(...xs) + 100;
+      const minY = Math.min(...ys) - 55, maxY = Math.max(...ys) + 55;
       const rect = this.canvas.getBoundingClientRect();
       const w = rect.width || 760, h = rect.height || 500;
-      this.scale = Math.max(0.35, Math.min(1.35, Math.min(w / (maxX - minX), h / (maxY - minY))));
+      this.scale = Math.max(0.35, Math.min(2.1, Math.min(w / (maxX - minX), h / (maxY - minY))));
       this.offset.x = w / 2 - ((minX + maxX) / 2) * this.scale;
       this.offset.y = h / 2 - ((minY + maxY) / 2) * this.scale;
       this._draw();

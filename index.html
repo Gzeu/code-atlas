@@ -21,8 +21,8 @@
     .tp-root .ca-panel { border-top:1px solid var(--tp-border); padding:16px 0 0; }
     .tp-root .ca-graph-wrap { position:relative; border:1px solid var(--tp-border); border-radius:var(--tp-radius); overflow:hidden; background:var(--tp-surface); }
     .tp-root #graphCanvas { display:block; width:100%; height:460px; cursor:grab; touch-action:none; }
-    .tp-root .ca-graph-overlay { position:absolute; top:12px; left:12px; right:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; pointer-events:none; }
-    .tp-root .ca-graph-overlay > * { pointer-events:auto; }
+    .tp-root .ca-graph-overlay { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:9px 12px; background:var(--tp-surface-2); border:1px solid var(--tp-border); border-bottom:0; border-radius:var(--tp-radius) var(--tp-radius) 0 0; }
+    .tp-root .ca-graph-wrap { border-radius:0 0 var(--tp-radius) var(--tp-radius); }
     .tp-root .ca-search { max-width:220px; padding:7px 10px !important; font-size:12.5px !important; }
     .tp-root .ca-ctrl { background:var(--tp-surface-2); border:1px solid var(--tp-border); color:var(--tp-text); border-radius:7px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; }
     .tp-root .ca-ctrl:hover { border-color:var(--tp-accent); }
@@ -48,7 +48,7 @@
       .tp-root .ca-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
       .tp-root #graphCanvas { height:360px; }
       .tp-root .ca-insp-grid, .tp-root .ca-insp-lists, .tp-root .ca-metrics-grid { grid-template-columns:1fr; }
-      .tp-root .ca-graph-overlay { position:static; padding:10px; border-bottom:1px solid var(--tp-border); }
+      .tp-root .ca-graph-overlay { padding:10px; }
     }
   </style>
 </head>
@@ -94,8 +94,8 @@
           <div class="tp-browser-bar"><span class="tp-dot"></span><span class="tp-dot"></span><span class="tp-dot"></span><span class="tp-browser-title">code-atlas report.md</span></div>
           <pre class="tp-code" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere"># Code Atlas: atlas-demo
 
-Health: 58/100 (F) · 11 files · 12 edges
-5 errors · 2 warnings · 5 info
+Health: 68/100 (C) · 10 files · 9 edges
+4 errors · 1 warning · 5 info
 
 ## Findings
 - [ERROR] DEPENDENCY_CYCLE: src/domain/service.ts ->
@@ -105,7 +105,7 @@ Health: 58/100 (F) · 11 files · 12 edges
 - [WARNING] UNLISTED_DEPENDENCY: 'uuid'
 
 ## Impact: src/data/cache.ts
-Direct dependents: 1 · Transitive: 5</pre>
+Direct dependents: 1 · Transitive: 1</pre>
           <p class="tp-soft" style="margin:14px 0 0">One pure core powers the graph, the CLI and every export format.</p>
         </div>
       </div>
@@ -151,15 +151,15 @@ Direct dependents: 1 · Transitive: 5</pre>
           </div>
 
           <div class="ca-panel" data-tp-panel="graph">
+            <div class="ca-graph-overlay">
+              <input type="text" id="searchInput" class="ca-search" placeholder="Find file…" aria-label="Find file in graph">
+              <button class="ca-ctrl" type="button" id="zoomInBtn">+</button>
+              <button class="ca-ctrl" type="button" id="zoomOutBtn">−</button>
+              <button class="ca-ctrl" type="button" id="fitBtn">Fit</button>
+              <span class="tp-pill tp-pill-danger" style="margin-left:auto">Red = cycle</span>
+              <span class="tp-pill tp-pill-warn">Amber = impacted</span>
+            </div>
             <div class="ca-graph-wrap">
-              <div class="ca-graph-overlay">
-                <input type="text" id="searchInput" class="ca-search" placeholder="Find file…" aria-label="Find file in graph">
-                <button class="ca-ctrl" type="button" id="zoomInBtn">+</button>
-                <button class="ca-ctrl" type="button" id="zoomOutBtn">−</button>
-                <button class="ca-ctrl" type="button" id="fitBtn">Fit</button>
-                <span class="tp-pill tp-pill-danger" style="margin-left:auto">Red = cycle</span>
-                <span class="tp-pill tp-pill-warn">Amber = impacted</span>
-              </div>
               <canvas id="graphCanvas" aria-label="Interactive dependency graph"></canvas>
               <div id="tooltipEl" class="ca-tooltip" hidden></div>
             </div>
