@@ -84,7 +84,7 @@ test("analyzeFiles builds a weighted graph with fan-in, fan-out and PageRank", (
 });
 
 test("detectCycles finds exact cycles including self-loops", () => {
-  const nodes = [{ path: "a.js" }, { path: "b.js" }, { path: "c.js" }];
+  const nodes = [{ path: "a.js" }, { path: "b.js" }, { path: "c.js" }, { path: "d.js" }];
   const edges = [
     { from: "a.js", to: "b.js", status: "local" },
     { from: "b.js", to: "c.js", status: "local" },
@@ -173,15 +173,26 @@ test("collectFiles skips generated directories and binary files", () => {
 
 test("CLI strict mode enforces layer rules and baseline regressions", () => {
   const dir = fixture();
-  const json = execFileSync(process.execPath, [CLI, dir, "--format", "json"], { encoding: "utf8" });
-  const baseline = path.join(dir, "baseline.json");
-  fs.writeFileSync(baseline, json);
-  assert.equal(execFileSync(process.execPath, [CLI, dir, "--strict", "--baseline", baseline], { encoding: "utf8" }).includes("Health:"), true);
   let code = 0;
   try { execFileSync(process.execPath, [CLI, dir, "--strict", "--layers", "data>domain>ui"], { stdio: "pipe" }); }
   catch (e) { code = e.status; }
   assert.equal(code, 1);
   cleanup(dir);
+
+  const clean = fs.mkdtempSync(path.join(os.tmpdir(), "code-atlas-clean-"));
+  fs.writeFileSync(path.join(clean, "src/index.js"), 'import { lib } from "./lib.js";\nexport const main = lib;\n');
+  fs.writeFileSync(path.join(clean, "src/lib.js"), "export const lib = 1;\n");
+  const json = execFileSync(process.execPath, [CLI, clean, "--format", "json"], { encoding: "utf8" });
+  const baseline = path.join(clean, "baseline.json");
+  fs.writeFileSync(baseline, json);
+  assert.ok(execFileSync(process.execPath, [CLI, clean, "--strict", "--baseline", baseline], { encoding: "utf8" }).includes("Health:"));
+  fs.writeFileSync(path.join(clean, "src/index.js"), 'import { lib } from "./lib.js";\nexport const main = lib;\n');
+  fs.writeFileSync(path.join(clean, "src/lib.js"), 'import { main } from "./index.js";\nexport const lib = main;\n');
+  code = 0;
+  try { execFileSync(process.execPath, [CLI, clean, "--strict", "--baseline", baseline], { stdio: "pipe" }); }
+  catch (e) { code = e.status; }
+  assert.equal(code, 1);
+  cleanup(clean);
 });
 
 test("CLI writes SARIF, DOT and Mermaid reports to disk", () => {

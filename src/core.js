@@ -464,7 +464,9 @@ export function analyzeFiles(fileMap, opts = {}) {
   }
 
   const entryNames = /^(index|main|cli|app|server|__main__)\./i;
-  const orphans = nodes.filter((n) => n.fanIn === 0 && n.fanOut === 0 && !entryNames.test(n.path.split("/").pop())).map((n) => n.path);
+  const orphans = nodes.length > 1
+    ? nodes.filter((n) => n.fanIn === 0 && n.fanOut === 0 && !entryNames.test(n.path.split("/").pop())).map((n) => n.path)
+    : [];
   const unusedExports = [];
   for (const n of nodes) {
     const used = importedNames.get(n.path) || new Set();
