@@ -1,0 +1,12 @@
+{
+  "name": "code-atlas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency static dependency graph and architecture analyzer for JS/TS/Python with an interactive browser workbench.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "atlas": "node src/cli.js . --format md"
+  },
+  "license": "MIT"
+}

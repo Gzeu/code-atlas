@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>code-atlas — See the real shape of your codebase</title>
+  <meta name="description" content="Zero-dependency static dependency graph and architecture guard for JS, TS and Python. Tarjan cycle detection, impact analysis, layer rules, health score, SARIF and baseline CI checks.">
+  <meta property="og:title" content="code-atlas — See the real shape of your codebase">
+  <meta property="og:description" content="Interactive graph workbench + Node CLI + pure ESM core. Cycles, impact, layers, health score, SARIF.">
+  <meta property="og:image" content="assets/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="assets/template.css">
+  <style>
+    .tp-root .ca-kpis { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:10px; margin:16px 0; }
+    .tp-root .ca-kpi { padding:12px 14px; }
+    .tp-root .ca-tabbar { display:flex; flex-wrap:wrap; gap:6px; padding:0 0 12px; }
+    .tp-root .ca-tab { background:transparent; border:1px solid var(--tp-border); color:var(--tp-muted); border-radius:8px; padding:8px 14px; font-size:13px; font-weight:600; cursor:pointer; }
+    .tp-root .ca-tab:hover { border-color:var(--tp-accent); color:var(--tp-text); }
+    .tp-root .ca-tab.tp-active { background:var(--tp-accent); border-color:var(--tp-accent); color:#fff; }
+    .tp-root .ca-panel { border-top:1px solid var(--tp-border); padding:16px 0 0; }
+    .tp-root .ca-graph-wrap { position:relative; border:1px solid var(--tp-border); border-radius:var(--tp-radius); overflow:hidden; background:var(--tp-surface); }
+    .tp-root #graphCanvas { display:block; width:100%; height:460px; cursor:grab; touch-action:none; }
+    .tp-root .ca-graph-overlay { position:absolute; top:12px; left:12px; right:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; pointer-events:none; }
+    .tp-root .ca-graph-overlay > * { pointer-events:auto; }
+    .tp-root .ca-search { max-width:220px; padding:7px 10px !important; font-size:12.5px !important; }
+    .tp-root .ca-ctrl { background:var(--tp-surface-2); border:1px solid var(--tp-border); color:var(--tp-text); border-radius:7px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; }
+    .tp-root .ca-ctrl:hover { border-color:var(--tp-accent); }
+    .tp-root .ca-tooltip { position:absolute; bottom:12px; left:12px; background:var(--tp-text); color:var(--tp-bg); font-size:12px; font-family:ui-monospace,monospace; padding:6px 10px; border-radius:6px; pointer-events:none; }
+    .tp-root .ca-inspector { border:1px solid var(--tp-border); border-radius:var(--tp-radius); margin-top:14px; padding:16px; background:var(--tp-surface); }
+    .tp-root .ca-insp-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    .tp-root .ca-insp-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:14px; }
+    .tp-root .ca-stat { background:var(--tp-surface-2); border-radius:8px; padding:10px 12px; }
+    .tp-root .ca-insp-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+    .tp-root .ca-insp-lists { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+    .tp-root .ca-rel { font-size:12px; color:var(--tp-muted); padding:3px 0; overflow-wrap:anywhere; }
+    .tp-root .ca-finding { padding:12px 14px; border:1px solid var(--tp-border); border-radius:var(--tp-radius); background:var(--tp-surface); margin-bottom:10px; cursor:pointer; }
+    .tp-root .ca-finding:hover { border-color:var(--tp-accent); }
+    .tp-root .ca-depth-list { display:flex; flex-direction:column; gap:8px; margin-top:16px; }
+    .tp-root .ca-depth { padding:8px 12px; border-left:2px solid var(--tp-accent); background:var(--tp-surface); border-radius:0 8px 8px 0; font-size:13px; }
+    .tp-root .ca-metrics-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+    .tp-root .ca-box { border:1px solid var(--tp-border); border-radius:var(--tp-radius); padding:16px; background:var(--tp-surface); min-width:0; }
+    .tp-root .ca-box h3 { margin-bottom:10px; }
+    @media (max-width: 900px) {
+      .tp-root .ca-kpis { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    }
+    @media (max-width: 700px) {
+      .tp-root .ca-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .tp-root #graphCanvas { height:360px; }
+      .tp-root .ca-insp-grid, .tp-root .ca-insp-lists, .tp-root .ca-metrics-grid { grid-template-columns:1fr; }
+      .tp-root .ca-graph-overlay { position:static; padding:10px; border-bottom:1px solid var(--tp-border); }
+    }
+  </style>
+</head>
+<body class="tp-root" data-theme="light">
+  <a class="tp-skip" href="#workbench">Skip to workbench</a>
+
+  <header class="tp-nav">
+    <div class="tp-container tp-nav-inner">
+      <a class="tp-brand" href="#top"><span class="tp-logo">CA</span> code-atlas</a>
+      <nav class="tp-nav-links" data-tp-nav-links aria-label="Main navigation">
+        <a href="#workbench">Workbench</a>
+        <a href="#algorithms">Algorithms</a>
+        <a href="#cli">CLI &amp; API</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="tp-nav-actions">
+        <button class="tp-icon-btn" type="button" data-tp-theme aria-label="Toggle theme">🌙</button>
+        <a class="tp-btn tp-btn-sm tp-btn-ghost" href="https://github.com/Gzeu/code-atlas" target="_blank" rel="noopener">GitHub ↗</a>
+        <button class="tp-icon-btn tp-menu-btn" type="button" data-tp-menu aria-label="Open menu">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="tp-hero">
+      <div class="tp-container tp-hero-grid">
+        <div>
+          <span class="tp-eyebrow">JS · TS · Python · Zero dependencies · MIT</span>
+          <h1>See the real shape of your codebase.</h1>
+          <p class="tp-lead"><code>code-atlas</code> builds the actual import graph of a repository, finds dependency cycles with Tarjan's algorithm, traces the blast radius of any change, enforces layer boundaries and scores architectural health — in the browser and in CI.</p>
+          <div class="tp-badges">
+            <span class="tp-badge">Tarjan SCC cycles</span>
+            <span class="tp-badge">Impact BFS</span>
+            <span class="tp-badge">Layer rules</span>
+            <span class="tp-badge">SARIF 2.1.0</span>
+          </div>
+          <div class="tp-hero-actions">
+            <a class="tp-btn tp-btn-primary" href="#workbench">Open workbench ↓</a>
+            <a class="tp-btn" href="#cli">Use the CLI</a>
+          </div>
+        </div>
+        <div class="tp-hero-card">
+          <div class="tp-browser-bar"><span class="tp-dot"></span><span class="tp-dot"></span><span class="tp-dot"></span><span class="tp-browser-title">code-atlas report.md</span></div>
+          <pre class="tp-code" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere"># Code Atlas: atlas-demo
+
+Health: 58/100 (F) · 11 files · 12 edges
+5 errors · 2 warnings · 5 info
+
+## Findings
+- [ERROR] DEPENDENCY_CYCLE: src/domain/service.ts ->
+  src/ui/app.ts -> src/domain/service.ts
+- [ERROR] LAYER_VIOLATION: src/data/db.ts must not import domain
+- [ERROR] UNRESOLVED_IMPORT: './missing-driver'
+- [WARNING] UNLISTED_DEPENDENCY: 'uuid'
+
+## Impact: src/data/cache.ts
+Direct dependents: 1 · Transitive: 5</pre>
+          <p class="tp-soft" style="margin:14px 0 0">One pure core powers the graph, the CLI and every export format.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="tp-section tp-section-alt" id="workbench">
+      <div class="tp-container">
+        <div class="tp-section-head">
+          <span class="tp-eyebrow">Interactive workbench</span>
+          <h2>Map, inspect and guard a real project</h2>
+          <p class="tp-lead">Start with the demo project or upload your own files / folder. Click any node to trace its blast radius, filter findings, tune layer rules and export Markdown, JSON, DOT, Mermaid, SARIF or CI annotations.</p>
+        </div>
+        <div class="tp-workbench">
+          <div class="tp-toolbar">
+            <button class="tp-btn tp-btn-sm tp-btn-teal" type="button" id="demoBtn">Load demo</button>
+            <button class="tp-btn tp-btn-sm" type="button" id="uploadBtn">Upload files</button>
+            <button class="tp-btn tp-btn-sm" type="button" id="folderBtn">Upload folder</button>
+            <button class="tp-btn tp-btn-sm" type="button" id="clearBtn">Clear</button>
+            <input type="file" id="fileInput" multiple hidden>
+            <span class="tp-spacer"></span>
+            <label class="tp-soft" for="layersInput" style="display:flex;align-items:center;gap:6px;font-size:12.5px">
+              Layers
+              <input type="text" id="layersInput" value="ui>domain>data" style="width:150px;padding:6px 8px;font-size:12.5px" aria-label="Layer order">
+            </label>
+            <select id="formatSel" aria-label="Export format" style="width:auto;padding:6px 8px;font-size:12.5px">
+              <option value="md">Markdown</option>
+              <option value="json">JSON</option>
+              <option value="dot">Graphviz DOT</option>
+              <option value="mermaid">Mermaid</option>
+              <option value="sarif">SARIF</option>
+              <option value="annotations">CI annotations</option>
+            </select>
+          </div>
+
+          <div class="ca-kpis" id="kpiRow"></div>
+
+          <div class="ca-tabbar" data-tp-tabgroup="atlas">
+            <button class="ca-tab tp-active" type="button" data-tp-tab="graph">Dependency graph</button>
+            <button class="ca-tab" type="button" data-tp-tab="findings">Findings <span id="findingsCount" class="tp-soft"></span></button>
+            <button class="ca-tab" type="button" data-tp-tab="impact">Impact</button>
+            <button class="ca-tab" type="button" data-tp-tab="metrics">Metrics</button>
+            <button class="ca-tab" type="button" data-tp-tab="export">Export</button>
+          </div>
+
+          <div class="ca-panel" data-tp-panel="graph">
+            <div class="ca-graph-wrap">
+              <div class="ca-graph-overlay">
+                <input type="text" id="searchInput" class="ca-search" placeholder="Find file…" aria-label="Find file in graph">
+                <button class="ca-ctrl" type="button" id="zoomInBtn">+</button>
+                <button class="ca-ctrl" type="button" id="zoomOutBtn">−</button>
+                <button class="ca-ctrl" type="button" id="fitBtn">Fit</button>
+                <span class="tp-pill tp-pill-danger" style="margin-left:auto">Red = cycle</span>
+                <span class="tp-pill tp-pill-warn">Amber = impacted</span>
+              </div>
+              <canvas id="graphCanvas" aria-label="Interactive dependency graph"></canvas>
+              <div id="tooltipEl" class="ca-tooltip" hidden></div>
+            </div>
+            <div id="inspectorEl" class="ca-inspector"></div>
+          </div>
+
+          <div class="ca-panel tp-hidden" data-tp-panel="findings">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+              <button class="tp-btn tp-btn-sm tp-active" type="button" data-sev="all">All</button>
+              <button class="tp-btn tp-btn-sm" type="button" data-sev="error">Errors</button>
+              <button class="tp-btn tp-btn-sm" type="button" data-sev="warning">Warnings</button>
+              <button class="tp-btn tp-btn-sm" type="button" data-sev="info">Info</button>
+            </div>
+            <div id="findingsEl"></div>
+          </div>
+
+          <div class="ca-panel tp-hidden" data-tp-panel="impact">
+            <div id="impactEl"></div>
+          </div>
+
+          <div class="ca-panel tp-hidden" data-tp-panel="metrics">
+            <div class="ca-box"><h3>Most depended-upon files (PageRank)</h3><div class="tp-table-wrap" id="topNodesEl"></div></div>
+            <div class="ca-metrics-grid">
+              <div class="ca-box"><h3>External packages</h3><div id="packagesEl"></div></div>
+              <div class="ca-box"><h3>Unresolved imports</h3><div id="unresolvedEl"></div></div>
+              <div class="ca-box"><h3>Orphan files</h3><div id="orphansEl"></div></div>
+              <div class="ca-box"><h3>Unused exports</h3><div id="unusedEl"></div></div>
+            </div>
+          </div>
+
+          <div class="ca-panel tp-hidden" data-tp-panel="export">
+            <div class="tp-toolbar">
+              <span class="tp-soft">Generated from the same pure core as the CLI</span>
+              <span class="tp-spacer"></span>
+              <button class="tp-btn tp-btn-sm" type="button" id="copyExportBtn">Copy</button>
+              <button class="tp-btn tp-btn-sm tp-btn-primary" type="button" id="downloadExportBtn">Download</button>
+            </div>
+            <textarea id="exportEl" class="tp-editor" style="min-height:360px" readonly aria-label="Generated report"></textarea>
+          </div>
+        </div>
+        <p class="tp-soft" style="margin-top:14px">Files are read into memory in your browser only. No uploads, no backend, no analytics.</p>
+      </div>
+    </section>
+
+    <section class="tp-section" id="algorithms">
+      <div class="tp-container">
+        <div class="tp-section-head"><span class="tp-eyebrow">Under the hood</span><h2>Real algorithms, not heuristics</h2></div>
+        <div class="tp-grid tp-grid-3">
+          <div class="tp-card"><div class="tp-card-icon">⟳</div><h3>Tarjan SCC</h3><p>Finds strongly connected components in O(V + E), then extracts the shortest concrete cycle path inside each component — so you see <code>a → b → c → a</code>, not just a count.</p></div>
+          <div class="tp-card"><div class="tp-card-icon">◎</div><h3>Reverse BFS impact</h3><p>Runs a reverse breadth-first traversal from any file to produce every transitive dependent with its exact hop depth. Iterative PageRank ranks architectural hotspots.</p></div>
+          <div class="tp-card"><div class="tp-card-icon">▤</div><h3>Layers &amp; health</h3><p>Enforces configurable <code>ui &gt; domain &gt; data</code> boundaries, tracks unresolved imports, orphans and unused exports, and computes a 0–100 health score with a full penalty breakdown for CI baselines.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tp-section tp-section-alt" id="cli">
+      <div class="tp-container">
+        <div class="tp-section-head"><span class="tp-eyebrow">CLI &amp; API</span><h2>Built for CI pipelines</h2><p class="tp-lead">Zero runtime dependencies. Run it locally or in GitHub Actions with strict mode, SARIF code scanning or a saved JSON baseline.</p></div>
+        <div class="tp-grid tp-grid-2">
+          <div class="ca-box">
+            <h3>Command line</h3>
+            <pre class="tp-code" style="font-size:12.5px;white-space:pre-wrap">npm test
+node src/cli.js . --format md --cycles
+node src/cli.js . --layers ui&gt;domain&gt;data --strict
+node src/cli.js . --impact src/core.js
+node src/cli.js . --format json &gt; atlas-baseline.json
+node src/cli.js . --baseline atlas-baseline.json --strict
+node src/cli.js . --format sarif --out atlas.sarif</pre>
+          </div>
+          <div class="ca-box">
+            <h3>Pure ESM core</h3>
+            <pre class="tp-code" style="font-size:12.5px;white-space:pre-wrap">import { analyzeFiles, computeImpact,
+  renderSarif, compareBaseline } from "./src/core.js";
+
+const report = analyzeFiles(fileMap, {
+  layers: ["ui", "domain", "data"],
+  aliases: { "@": "src" },
+});
+const blast = computeImpact(report.adjacency, "src/ui/app.js");
+console.log(report.health.score, blast.impacted);</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tp-section" id="faq">
+      <div class="tp-container">
+        <div class="tp-section-head"><span class="tp-eyebrow">FAQ</span><h2>Common questions</h2></div>
+        <div style="display:grid;gap:12px;max-width:780px">
+          <details class="tp-faq"><summary>Which languages are supported?</summary><p>JavaScript, TypeScript, JSX/TSX, CommonJS and Python. Import/export parsing is regex-based with line tracking, so it works on real source without installing a language compiler.</p></details>
+          <details class="tp-faq"><summary>Does it understand TypeScript path aliases?</summary><p>Yes. <code>tsconfig.json</code> <code>baseUrl</code> and <code>paths</code> are parsed automatically; you can also add aliases with <code>--alias key=target</code> or <code>.codeatlas.json</code>.</p></details>
+          <details class="tp-faq"><summary>What does strict mode fail on?</summary><p><code>--strict</code> exits 1 when any <code>error</code> finding exists (cycles with 4+ files, layer violations, unresolved imports) or when a baseline comparison detects a regression or a health score drop.</p></details>
+          <details class="tp-faq"><summary>Does the browser workbench upload my code?</summary><p>No. The browser runs the same pure core entirely in memory using the File API. There is no backend, no network call and no third-party script.</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="tp-footer">
+    <div class="tp-container tp-footer-inner">
+      <span>code-atlas · MIT License · Zero dependencies</span>
+      <span><a href="https://github.com/Gzeu/code-atlas" target="_blank" rel="noopener">Source &amp; tests ↗</a> · Static UI (open index.html locally)</span>
+    </div>
+  </footer>
+
+  <script src="./assets/template.js"></script>
+  <script src="./assets/graph.js"></script>
+  <script type="module" src="./assets/app.js"></script>
+</body>
+</html>

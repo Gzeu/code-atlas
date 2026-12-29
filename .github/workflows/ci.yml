@@ -1,0 +1,17 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm test
+      - run: node src/cli.js . --format md
+      - run: node src/cli.js . --format json > /dev/null
+      - run: node src/cli.js . --format sarif > /dev/null
+      - run: node src/cli.js . --format mermaid > /dev/null
+      - run: node src/cli.js . --format dot > /dev/null
