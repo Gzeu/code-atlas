@@ -117,29 +117,29 @@ export function parseSource(source, rel, lang) {
 
   if (lang === "js" || lang === "ts") {
     const combined = text;
-    const addAbs = (spec, kind, line, names = []) => {
-      if (spec) imports.push({ spec, kind, line, names });
+    const addAbs = (spec, kind, line, names = [], order = 0) => {
+      if (spec) imports.push({ spec, kind, line, names, order });
     };
     let m;
     const staticRx = /(?:^|\n)[ \t]*(?:import|export)\b[^;\n]*?\bfrom\s*["']([^"']+)["']/g;
     while ((m = staticRx.exec(combined))) {
       const line = combined.slice(0, m.index).split("\n").length;
-      addAbs(m[1], /^\s*export/.test(m[0]) ? "reexport" : "import", line, parseNamedBindings(m[0]));
+      addAbs(m[1], /^\s*export/.test(m[0]) ? "reexport" : "import", line, parseNamedBindings(m[0]), m.index);
     }
     const multiRx = /(?:^|\n)[ \t]*(import|export)\s*\{([\s\S]*?)\}\s*from\s*["']([^"']+)["']/g;
     while ((m = multiRx.exec(combined))) {
       const line = combined.slice(0, m.index).split("\n").length;
       addAbs(m[3], m[1] === "export" ? "reexport" : "import", line,
-        m[2].split(",").map((p) => p.trim().match(/^([\w$]+)(?:\s+as\s+([\w$]+))?$/)).filter(Boolean).map((p) => p[2] || p[1]));
+        m[2].split(",").map((p) => p.trim().match(/^([\w$]+)(?:\s+as\s+([\w$]+))?$/)).filter(Boolean).map((p) => p[2] || p[1]), m.index);
     }
     const sideRx = /(?:^|\n)[ \t]*import\s*["']([^"']+)["']/g;
-    while ((m = sideRx.exec(combined))) addAbs(m[1], "import", combined.slice(0, m.index).split("\n").length);
+    while ((m = sideRx.exec(combined))) addAbs(m[1], "import", combined.slice(0, m.index).split("\n").length, [], m.index);
     const dynRx = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
-    while ((m = dynRx.exec(combined))) addAbs(m[1], "dynamic", combined.slice(0, m.index).split("\n").length);
+    while ((m = dynRx.exec(combined))) addAbs(m[1], "dynamic", combined.slice(0, m.index).split("\n").length, [], m.index);
     const reqRx = /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g;
-    while ((m = reqRx.exec(combined))) addAbs(m[1], "require", combined.slice(0, m.index).split("\n").length);
+    while ((m = reqRx.exec(combined))) addAbs(m[1], "require", combined.slice(0, m.index).split("\n").length, [], m.index);
     const expFromRx = /(?:^|\n)[ \t]*export\s*\*\s*from\s*["']([^"']+)["']/g;
-    while ((m = expFromRx.exec(combined))) addAbs(m[1], "reexport", combined.slice(0, m.index).split("\n").length, ["*"]);
+    while ((m = expFromRx.exec(combined))) addAbs(m[1], "reexport", combined.slice(0, m.index).split("\n").length, ["*"], m.index);
 
     lines.forEach((line, idx) => {
       const ln = idx + 1;
@@ -161,12 +161,12 @@ export function parseSource(source, rel, lang) {
     lines.forEach((line, idx) => {
       const ln = idx + 1;
       let m;
-      if ((m = line.match(/^\s*import\s+([A-Za-z_][\w.]*)(?:\s+as\s+\w+)?/))) {
-        m[1].split(",").forEach((s) => imports.push({ spec: s.trim(), kind: "import", line: ln, names: ["*"] }));
+      if ((m = line.match(/^\s*import\s+([A-Za-z_][\w.]*(?:\s+as\s+\w+)?(?:\s*,\s*[A-Za-z_][\w.]*(?:\s+as\s+\w+)?)*)/))) {
+        m[1].split(",").forEach((s) => imports.push({ spec: s.trim().split(/\s+as\s+/)[0], kind: "import", line: ln, names: ["*"], order: idx }));
       } else if ((m = line.match(/^\s*from\s+([\w.]*)\s+import\s+(.+)/))) {
         const mod = m[1] || ".";
         const names = m[2].replace(/\s*#.*$/, "").replace(/[()]/g, " ").split(",").map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean);
-        imports.push({ spec: mod, kind: "import", line: ln, names });
+        imports.push({ spec: mod, kind: "import", line: ln, names, order: idx });
       }
       if ((m = line.match(/^\s*(?:async\s+)?(?:def|class)\s+([A-Za-z_][\w]*)/))) {
         if (!m[1].startsWith("_")) exports.push({ name: m[1], line: ln, kind: "named" });
@@ -178,7 +178,7 @@ export function parseSource(source, rel, lang) {
     });
   }
   const seenImp = new Set();
-  const uniqueImports = imports.filter((i) => {
+  const uniqueImports = imports.sort((a, b) => (a.order || 0) - (b.order || 0)).filter((i) => {
     const key = i.spec + "|" + i.kind + "|" + i.line + "|" + i.names.join(",");
     if (seenImp.has(key)) return false;
     seenImp.add(key);
@@ -304,7 +304,7 @@ export function detectCycles(nodes, edges) {
       members: comp,
       path: best || [start, start],
       edgeCount: (best ? best.length - 1 : 1),
-      severity: comp.length >= 4 ? "error" : "warning",
+      severity: "error",
     });
   }
   return cycles.sort((a, b) => b.members.length - a.members.length || a.members.join().localeCompare(b.members.join()));

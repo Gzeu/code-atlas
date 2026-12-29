@@ -34,5 +34,8 @@ export function collectFiles(rootDir = ".", opts = {}) {
 export function readJsonFile(filePath) {
   if (!filePath) return null;
   try { return JSON.parse(fs.readFileSync(path.resolve(filePath), "utf8")); }
-  catch (err) { throw new Error("Cannot read " + filePath + ": " + err.message); }
+  catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw new Error("Cannot read " + filePath + ": " + err.message);
+  }
 }
